@@ -11,6 +11,8 @@ formats, identify, compare and montage. Built for images and file names you
 do not control: no shell, formats pinned and allow-listed, file names and
 text checked, memory, size and time limits on every command.
 
+This deck is part of [Deckyard](https://github.com/deckyard), community decks for [Jennifer](https://jennifer-lang.dev/).
+
 **[Documentation](https://deckyard.github.io/deck-magick/)**
 
 ## Install
@@ -38,7 +40,7 @@ io.printf("%dx%d %s\n", $info.width, $info.height, $info.format);
 
 ## Requirements
 
-Jennifer 0.27.0 or newer and the default `jennifer` binary (the deck needs
+Jennifer 0.29.0 or newer and the default `jennifer` binary (the deck needs
 the `exec` capability); ImageMagick 7 (`magick`) on the host.
 
 ## Development
