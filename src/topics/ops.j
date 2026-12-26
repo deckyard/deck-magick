@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.27.0
+# pragma-jennifer-version: >=0.29.0
 
 # magick - the image builder: open a file or bytes, chain operations, write
 # the result. Every chain runs as one `magick` command. Spliced into magick.j
@@ -33,7 +33,7 @@ export def struct Image {
  * @return {Image} the image, no operations yet
  * @throws {Error} kind `"magick"` for a refused name or format
  */
-export func open(c as Config, path as string) {
+export func open(c as Config, path as string) as Image {
     return openAs($c, $path, "");
 }
 
@@ -46,7 +46,7 @@ export func open(c as Config, path as string) {
  * @return {Image} the image
  * @throws {Error} kind `"magick"` for a refused name or format
  */
-export func openAs(c as Config, path as string, format as string) {
+export func openAs(c as Config, path as string, format as string) as Image {
     def img as Image;
     $img.input = pinned($c, $path, $format);
     return $img;
@@ -61,7 +61,7 @@ export func openAs(c as Config, path as string, format as string) {
  * @return {Image} the image
  * @throws {Error} kind `"magick"` for an empty image or a refused format
  */
-export func fromBytes(c as Config, data as bytes, format as string) {
+export func fromBytes(c as Config, data as bytes, format as string) as Image {
     if (len($data) == 0) {
         fail("the image is empty");
     }
@@ -112,9 +112,13 @@ func box(width as int, height as int) {
  * @return {string} the colour
  */
 func checkColor(color as string) {
-    def pattern as string init "^(#[0-9A-Fa-f]+|[A-Za-z]+[0-9]*|(rgb|rgba|srgb|srgba|hsl|hsla|gray|graya|cmyk)\\([0-9., %]+\\))$";
+    def pattern as string init "^(#[0-9A-Fa-f]+|[A-Za-z]+[0-9]*|(rgb|rgba|srgb|srgba|hsl|hsla|" +
+        "gray|graya|cmyk)\\([0-9., %]+\\))$";
     def hex as bool init strings.startsWith($color, "#");
-    if (not regex.matches($pattern, $color) or ($hex and (len($color) < 4 or len($color) > 17))) {
+    # any other count of digits ImageMagick reads as black, with only a warning
+    def digits as list of int init [3, 4, 6, 8, 9, 12, 16];
+    if (not regex.matches($pattern, $color) or
+        ($hex and not lists.contains($digits, len($color) - 1))) {
         fail("not a colour: \"" + $color + "\"");
     }
     return $color;
@@ -183,7 +187,7 @@ func decimal(x as float) {
  * @return {Image} the changed copy
  * @throws {Error} kind `"magick"` when both sides are 0 or one is negative
  */
-export func resize(img as Image, width as int, height as int) {
+export func resize(img as Image, width as int, height as int) as Image {
     return addOps($img, ["-resize", box($width, $height)]);
 }
 
@@ -196,7 +200,7 @@ export func resize(img as Image, width as int, height as int) {
  * @return {Image} the changed copy
  * @throws {Error} kind `"magick"` when both sides are 0 or one is negative
  */
-export func shrinkOnly(img as Image, width as int, height as int) {
+export func shrinkOnly(img as Image, width as int, height as int) as Image {
     return addOps($img, ["-resize", box($width, $height) + ">"]);
 }
 
@@ -209,7 +213,7 @@ export func shrinkOnly(img as Image, width as int, height as int) {
  * @return {Image} the changed copy
  * @throws {Error} kind `"magick"` unless both are positive
  */
-export func resizeExact(img as Image, width as int, height as int) {
+export func resizeExact(img as Image, width as int, height as int) as Image {
     if ($width <= 0 or $height <= 0) {
         fail("resizeExact needs a positive width and height");
     }
@@ -225,7 +229,7 @@ export func resizeExact(img as Image, width as int, height as int) {
  * @return {Image} the changed copy
  * @throws {Error} kind `"magick"` when both sides are 0 or one is negative
  */
-export func thumbnail(img as Image, width as int, height as int) {
+export func thumbnail(img as Image, width as int, height as int) as Image {
     return addOps($img, ["-thumbnail", box($width, $height)]);
 }
 
@@ -239,7 +243,7 @@ export func thumbnail(img as Image, width as int, height as int) {
  * @return {Image} the changed copy
  * @throws {Error} kind `"magick"` unless both are positive
  */
-export func cover(img as Image, width as int, height as int) {
+export func cover(img as Image, width as int, height as int) as Image {
     if ($width <= 0 or $height <= 0) {
         fail("cover needs a positive width and height");
     }
@@ -260,7 +264,7 @@ export func cover(img as Image, width as int, height as int) {
  * @return {Image} the changed copy
  * @throws {Error} kind `"magick"` for a negative position or an empty size
  */
-export func crop(img as Image, x as int, y as int, width as int, height as int) {
+export func crop(img as Image, x as int, y as int, width as int, height as int) as Image {
     if ($x < 0 or $y < 0 or $width <= 0 or $height <= 0) {
         fail("crop needs a position of at least 0 and a positive size");
     }
@@ -274,7 +278,7 @@ export func crop(img as Image, x as int, y as int, width as int, height as int) 
  * @param degrees {float} the angle
  * @return {Image} the changed copy
  */
-export func rotate(img as Image, degrees as float) {
+export func rotate(img as Image, degrees as float) as Image {
     return addOps($img, ["-rotate", decimal($degrees)]);
 }
 
@@ -286,7 +290,7 @@ export func rotate(img as Image, degrees as float) {
  * @param img {Image} the image
  * @return {Image} the changed copy
  */
-export func firstFrame(img as Image) {
+export func firstFrame(img as Image) as Image {
     if (not strings.endsWith($img.input, "[0]")) {
         $img.input = $img.input + "[0]";
     }
@@ -299,7 +303,7 @@ export func firstFrame(img as Image) {
  * @param img {Image} the image
  * @return {Image} the changed copy
  */
-export func autoOrient(img as Image) {
+export func autoOrient(img as Image) as Image {
     return addOps($img, ["-auto-orient"]);
 }
 
@@ -309,7 +313,7 @@ export func autoOrient(img as Image) {
  * @param img {Image} the image
  * @return {Image} the changed copy
  */
-export func flip(img as Image) {
+export func flip(img as Image) as Image {
     return addOps($img, ["-flip"]);
 }
 
@@ -319,7 +323,7 @@ export func flip(img as Image) {
  * @param img {Image} the image
  * @return {Image} the changed copy
  */
-export func flop(img as Image) {
+export func flop(img as Image) as Image {
     return addOps($img, ["-flop"]);
 }
 
@@ -329,7 +333,7 @@ export func flop(img as Image) {
  * @param img {Image} the image
  * @return {Image} the changed copy
  */
-export func grayscale(img as Image) {
+export func grayscale(img as Image) as Image {
     return addOps($img, ["-colorspace", "Gray"]);
 }
 
@@ -339,7 +343,7 @@ export func grayscale(img as Image) {
  * @param img {Image} the image
  * @return {Image} the changed copy
  */
-export func strip(img as Image) {
+export func strip(img as Image) as Image {
     return addOps($img, ["-strip"]);
 }
 
@@ -351,7 +355,7 @@ export func strip(img as Image) {
  * @return {Image} the changed copy
  * @throws {Error} kind `"magick"` outside 1 to 100
  */
-export func quality(img as Image, quality as int) {
+export func quality(img as Image, quality as int) as Image {
     if ($quality < 1 or $quality > 100) {
         fail("quality is 1 to 100");
     }
@@ -366,7 +370,7 @@ export func quality(img as Image, quality as int) {
  * @return {Image} the changed copy
  * @throws {Error} kind `"magick"` for a sigma outside that range
  */
-export func blur(img as Image, sigma as float) {
+export func blur(img as Image, sigma as float) as Image {
     if ($sigma <= 0.0 or $sigma > 100.0) {
         fail("blur needs a sigma above 0 and at most 100");
     }
@@ -381,7 +385,7 @@ export func blur(img as Image, sigma as float) {
  * @return {Image} the changed copy
  * @throws {Error} kind `"magick"` for a sigma outside that range
  */
-export func sharpen(img as Image, sigma as float) {
+export func sharpen(img as Image, sigma as float) as Image {
     if ($sigma <= 0.0 or $sigma > 10.0) {
         fail("sharpen needs a sigma above 0 and at most 10");
     }
@@ -397,7 +401,7 @@ export func sharpen(img as Image, sigma as float) {
  * @return {Image} the changed copy
  * @throws {Error} kind `"magick"` for a negative width or a bad colour
  */
-export func border(img as Image, pixels as int, fill as string) {
+export func border(img as Image, pixels as int, fill as string) as Image {
     if ($pixels < 0) {
         fail("a border is at least 0 pixels");
     }
@@ -414,7 +418,7 @@ export func border(img as Image, pixels as int, fill as string) {
  * @return {Image} the changed copy
  * @throws {Error} kind `"magick"` for an empty size or a bad colour
  */
-export func pad(img as Image, width as int, height as int, fill as string) {
+export func pad(img as Image, width as int, height as int, fill as string) as Image {
     if ($width <= 0 or $height <= 0) {
         fail("pad needs a positive width and height");
     }
@@ -424,11 +428,12 @@ export func pad(img as Image, width as int, height as int, fill as string) {
 }
 
 /**
- * Write text on the image. The text is literal: ImageMagick's `%` escapes are
- * doubled, and a leading `@`, which would read a file, is refused.
+ * Write text on the image. The text is literal: ImageMagick's `%` and
+ * backslash escapes and its `&lt;` entities are escaped, and a leading `@`,
+ * which would read a file, is refused.
  *
  * @param img {Image} the image
- * @param text {string} the text; `\n` breaks lines
+ * @param text {string} the text; a newline character breaks lines
  * @param where {string} the gravity, e.g. `SouthEast`
  * @param x {int} the offset from that edge
  * @param y {int} the offset from that edge
@@ -445,7 +450,7 @@ export func annotate(
     x as int,
     y as int,
     size as int,
-    fill as string) {
+    fill as string) as Image {
     if ($size <= 0) {
         fail("a font size is positive");
     }
@@ -465,7 +470,7 @@ export func annotate(
  * Text ImageMagick takes literally.
  *
  * @param text {string} the text
- * @return {string} the text with `%` doubled
+ * @return {string} the text with `%`, the backslash and `&` escaped
  * @throws {Error} kind `"magick"` for empty text or a leading `@`
  */
 func literalText(text as string) {
@@ -475,7 +480,9 @@ func literalText(text as string) {
     if (strings.startsWith($text, "@")) {
         fail("text may not start with @, which makes ImageMagick read a file");
     }
-    return strings.replace($text, "%", "%%");
+    def out as string init strings.replace($text, "%", "%%");
+    $out = strings.replace($out, "\\", "\\\\");
+    return strings.replace($out, "&", "&amp;");
 }
 
 /**
@@ -490,7 +497,7 @@ func literalText(text as string) {
  * @return {Image} the changed copy
  * @throws {Error} kind `"magick"` when `over` came from bytes or for a bad gravity
  */
-export func overlay(img as Image, over as Image, where as string, x as int, y as int) {
+export func overlay(img as Image, over as Image, where as string, x as int, y as int) as Image {
     if ($over.fromBytes) {
         fail("an overlay comes from a file; only the base image can come from bytes");
     }
@@ -517,17 +524,19 @@ func readArgs(img as Image) {
  * Run the operations and write the result. The format comes from the
  * extension. An image with several frames, written in a format that holds
  * one, becomes numbered files (`out-0.png`, `out-1.png` ...); `firstFrame`
- * avoids that.
+ * avoids that. The file is replaced only when ImageMagick has finished
+ * without an error, and keeps its permission bits.
  *
  * @param c {Config} the configuration
  * @param img {Image} the image
  * @param path {string} the output file
  * @return {null} nothing
- * @throws {Error} kind `"magick"` for a refused name or format, or when
- *   ImageMagick fails
+ * @throws {Error} kind `"magick"` for a refused name or format, a colour name
+ *   ImageMagick does not know, or when it fails
  */
-export func write(c as Config, img as Image, path as string) {
-    return writeAs($c, $img, $path, "");
+export func write(c as Config, img as Image, path as string) as null {
+    writeAs($c, $img, $path, "");
+    return;
 }
 
 /**
@@ -540,10 +549,121 @@ export func write(c as Config, img as Image, path as string) {
  * @return {null} nothing
  * @throws {Error} kind `"magick"` as `write`
  */
-export func writeAs(c as Config, img as Image, path as string, format as string) {
-    def out as string init pinned($c, $path, $format);
-    runOn($c, $img, "", lists.concat(readArgs($img), [$out]), "write " + $path);
-    return null;
+export func writeAs(c as Config, img as Image, path as string, format as string) as null {
+    def s as Stage init stage($c, $path, $format, "write " + $path);
+    defer dropStage($s);
+    runOn($c, $img, "", lists.concat(readArgs($img), [$s.out]), "write " + $path);
+    place($s, "write " + $path);
+    return;
+}
+
+/**
+ * Where a command writes before its result replaces the target.
+ *
+ * @field dir {string} a private directory beside the target; "" when the
+ *   command writes to the target itself
+ * @field out {string} the pinned output argument
+ * @field parent {string} the directory of the target
+ */
+def struct Stage {
+    dir as string,
+    out as string,
+    parent as string
+};
+
+/**
+ * Prepare the output of a command. A failed command then leaves neither a
+ * half-written file nor a changed target. A target that is no regular file,
+ * such as `/dev/stdout`, is written directly.
+ *
+ * @param c {Config} the configuration
+ * @param path {string} the output file
+ * @param format {string} the coder; "" for the extension's
+ * @param what {string} the operation, for error messages
+ * @return {Stage} where to write
+ * @throws {Error} kind `"magick"` for a refused name or format, or when the
+ *   directory cannot be written
+ */
+func stage(c as Config, path as string, format as string, what as string) {
+    def direct as string init pinned($c, $path, $format);
+    def coder as string init $direct[..strings.indexOf($direct, ":")];
+    if (fs.exists($path) and not fs.isFile($path)) {
+        return Stage{dir: "", out: $direct, parent: ""};
+    }
+    def target as string init linkTarget($path);
+    def slash as int init strings.lastIndexOf($target, "/");
+    def parent as string init "./";
+    if ($slash >= 0) {
+        $parent = $target[..$slash + 1];
+    }
+    def dir as string init "";
+    try {
+        $dir = fs.makeTempDir($parent, ".jennifer-magick-");
+    } catch (e) {
+        fail($what + ": " + $e.message);
+    }
+    errdefer clearDir($dir);
+    return Stage{
+        dir: $dir,
+        out: pinned($c, $dir + "/" + $target[$slash + 1..], $coder),
+        parent: $parent
+    };
+}
+
+/**
+ * The file a symbolic link leads to, so writing replaces that file and keeps
+ * the link.
+ *
+ * @param path {string} the file
+ * @return {string} the real path of an existing link, else `path`
+ */
+func linkTarget(path as string) {
+    if (not fs.exists($path)) {
+        return $path;
+    }
+    try {
+        fs.readlink($path);
+    } catch (e) {
+        return $path;
+    }
+    return fs.realpath($path);
+}
+
+/**
+ * Move a finished command's files, one or several numbered ones, to their
+ * place. A file that is replaced passes on its permission bits.
+ *
+ * @param s {Stage} where the command wrote
+ * @param what {string} the operation, for error messages
+ * @throws {Error} kind `"magick"` when a file cannot be moved
+ */
+func place(s as Stage, what as string) {
+    if ($s.dir == "") {
+        return;
+    }
+    try {
+        for (def name in fs.list($s.dir)) {
+            def from as string init $s.dir + "/" + $name;
+            def dest as string init $s.parent + $name;
+            if (fs.isFile($dest)) {
+                fs.chmod($from, fs.stat($dest).mode & 0o777);
+            }
+            fs.rename($from, $dest);
+        }
+    } catch (e) {
+        fail($what + ": " + $e.message);
+    }
+}
+
+/**
+ * Remove a stage's directory and what is left in it.
+ *
+ * @param s {Stage} the stage
+ */
+func dropStage(s as Stage) {
+    if ($s.dir != "") {
+        clearDir($s.dir);
+    }
 }
 
 /**
@@ -613,12 +733,13 @@ func swapInput(args as list of string, input as string, path as string) {
  *   fails, or when the image has several frames and the format holds one
  *   (`firstFrame` keeps one)
  */
-export func encode(c as Config, img as Image, format as string) {
+export func encode(c as Config, img as Image, format as string) as bytes {
     def coder as string init checkedCoder($c, coderName($format));
     def dir as string init fs.makeTempDir(os.tempDir(), "jennifer-magick-");
     def data as bytes;
     try {
-        writeAs($c, $img, $dir + "/out.img", $coder);
+        def out as string init pinned($c, $dir + "/out.img", $coder);
+        runOn($c, $img, "", lists.concat(readArgs($img), [$out]), "encode " + $coder);
         if (not fs.exists($dir + "/out.img")) {
             fail("the image has several frames and " + $coder + " holds one; use firstFrame");
         }
@@ -632,7 +753,7 @@ export func encode(c as Config, img as Image, format as string) {
 }
 
 /**
- * Remove a temporary directory of `encode`'s and the files in it.
+ * Remove a temporary directory and the files in it.
  *
  * @param dir {string} the directory
  */

@@ -1,6 +1,3 @@
-<!-- SPDX-License-Identifier: LGPL-3.0-only -->
-<!-- SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev> -->
-
 # Security
 
 ImageMagick™ reads hundreds of formats, some of which are programs: MVG and
@@ -31,10 +28,13 @@ is built so that an image or a file name from a user cannot do any of that.
   and an opening brace (ImageMagick expands globs, so `*.png` would read
   every image beside it, and `a.png[0]` selects a frame); control
   characters; and an extension the deck does not know.
-- **Text is literal.** `annotate` doubles `%`, so `%[exif:*]` prints as
-  written, and refuses text starting with `@`, which would read a file.
+- **Text is literal.** `annotate` escapes `%`, backslashes and `&`, so
+  `%[exif:*]`, `\n` and `&lt;` print as written, and refuses text starting
+  with `@`, which would read a file. `montage` does not draw labels stored in
+  the files.
 - **Arguments are typed.** Sizes and offsets are integers; colours and
-  gravities are checked against what ImageMagick accepts. Blur sigmas stop
+  gravities are checked. A colour name ImageMagick does not know,
+  which it would draw black, fails the command. Blur sigmas stop
   at 100 and sharpen sigmas at 10: sharpening costs the square of its sigma,
   and a sigma of 30 takes half a minute on a 3-megapixel photo.
 - **Every command has limits.** `-limit memory`, `map`, `disk`, `area`,
@@ -43,8 +43,8 @@ is built so that an image or a file name from a user cannot do any of that.
   | Setting | Default | Stops |
   |---|---|---|
   | `memory` | `256MiB` | pixel caches in memory (also `map`) |
-  | `disk` | `1GiB` | pixel caches spilled to disk |
-  | `area` | `128MP` | a decompression bomb: a tiny file declaring a huge image |
+  | `disk` | `1GiB` | a decompression bomb: a tiny file declaring a huge image, whose pixels do not fit |
+  | `area` | `128MP` | nothing by itself: an image with more pixels is kept on disk, not in memory |
   | `side` | `16KP` | one absurd dimension |
   | `timeoutMs` | 60000 | a command that runs on; the deck kills it |
 

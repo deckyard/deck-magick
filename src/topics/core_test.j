@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.27.0
+# pragma-jennifer-version: >=0.29.0
 
 # magick - white-box tests for the core topic, and the helpers the live
 # tests share. Spliced into magick_test.j via include.
@@ -158,9 +158,11 @@ func testEveryCommandCarriesTheLimits() {
 }
 
 func testErrorLines() {
-    def err as string init "magick: unknown property @ warning/property.c/x\nmagick: improper image header `a.png' @ error/png.c/ReadPNGImage/3956.\n";
+    def err as string init "magick: unknown property @ warning/property.c/x\n" +
+        "magick: improper image header `a.png' @ error/png.c/ReadPNGImage/3956.\n";
     testing.assertTrue(strings.contains(firstError($err), "improper image header"));
-    testing.assertTrue(strings.contains(firstError("magick: only a warning/x\n"), "only a warning"));
+    testing.assertTrue(
+        strings.contains(firstError("magick: only a warning/x\n"), "only a warning"));
     testing.assertEqual(firstError(""), "failed without a message");
     try {
         checked(os.Result{exitCode: 1, stdout: "", stderr: "magick: boom\n"}, "write x.png");

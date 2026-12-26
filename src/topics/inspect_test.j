@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.27.0
+# pragma-jennifer-version: >=0.29.0
 
 # magick - white-box tests for the inspect topic. Spliced into magick_test.j via
 # include.
@@ -108,7 +108,8 @@ func testDisguisedScriptsAreNotRun() {
     }
     def c as Config init config();
     def dir as string init fs.makeTempDir(os.tempDir(), "magick-test-");
-    def mvg as string init "push graphic-context\nviewbox 0 0 8 8\nfill red\nrectangle 0,0 7,7\npop graphic-context\n";
+    def mvg as string init "push graphic-context\nviewbox 0 0 8 8\nfill red\nrectangle 0,0 7,7\n" +
+        "pop graphic-context\n";
     fs.writeString($dir + "/evil.png", $mvg);
     try {
         write($c, open($c, $dir + "/evil.png"), $dir + "/out.png");
@@ -247,4 +248,99 @@ func testAnimationsNeedAFrameForOneFrameFormats() {
     testing.assertEqual(identifyBytes($c, $png, "PNG").frames, 1);
     testing.assertEqual([$one.width, $one.frames], [20, 1]);
     testing.assertEqual(leftovers(), $before);
+}
+
+func testMontageDrawsNoLabels() {
+    if (not $hasMagick) {
+        return;
+    }
+    def c as Config init config();
+    def dir as string init scratch("a.png", "20x20", "red");
+    run($c, ["PNG:" + $dir + "/a.png", "-set", "label", "a label", "PNG:" + $dir + "/b.png"]);
+    montage($c, [$dir + "/b.png"], $dir + "/sheet.png", 1, 40, 40);
+    def sheet as Info init identify($c, $dir + "/sheet.png");
+    testing.assertEqual([$sheet.width, $sheet.height], [48, 48]);
+    fs.removeAll($dir);
+}
+
+func testAnnotateDrawsTheTextAsWritten() {
+    if (not $hasMagick) {
+        return;
+    }
+    def c as Config init config();
+    def dir as string init scratch("a.png", "200x40", "white");
+    def base as Image init open($c, $dir + "/a.png");
+    def seen as list of bytes init [];
+    # as ImageMagick reads them, both texts are "a<b"
+    for (def text in ["a&lt;b", "a<b"]) {
+        write($c, annotate($base, $text, "Center", 0, 0, 18, "black"), $dir + "/out.ppm");
+        $seen[] = fs.readBytes($dir + "/out.ppm");
+    }
+    testing.assertFalse($seen[0] == $seen[1]);
+    fs.removeAll($dir);
+}
+
+func testUnknownColoursFailAndKeepTheOldFile() {
+    if (not $hasMagick) {
+        return;
+    }
+    def c as Config init config();
+    def dir as string init scratch("a.png", "20x20", "red");
+    def bad as Image init border(open($c, $dir + "/a.png"), 2, "nosuchcolour");
+    def before as bytes init fs.readBytes($dir + "/a.png");
+    for (def name in ["a.png", "new.png"]) {
+        try {
+            write($c, $bad, $dir + "/" + $name);
+            missed("an unknown colour was drawn");
+        } catch (e) {
+            testing.assertEqual($e.kind, ERROR_KIND);
+            testing.assertTrue(strings.contains($e.message, "nosuchcolour"));
+        }
+    }
+    testing.assertEqual(fs.readBytes($dir + "/a.png"), $before);
+    testing.assertEqual(fs.list($dir), ["a.png"]);
+    testing.assertThrowsArgs("encode", [$c, $bad, "PNG"], ERROR_KIND);
+    testing.assertThrowsArgs("run", [$c, ["xc:nosuchcolour", "null:"]], ERROR_KIND);
+    fs.removeAll($dir);
+}
+
+func testWritingKeepsModesLinksAndFrames() {
+    if (not $hasMagick) {
+        return;
+    }
+    def c as Config init config();
+    def dir as string init scratch("a.png", "20x20", "red");
+    def img as Image init open($c, $dir + "/a.png");
+    fs.chmod($dir + "/a.png", 0o600);
+    fs.symlink("a.png", $dir + "/link.png");
+    write($c, resize($img, 10, 10), $dir + "/link.png");
+    testing.assertEqual(fs.readlink($dir + "/link.png"), "a.png");
+    testing.assertEqual(identify($c, $dir + "/a.png").width, 10);
+    testing.assertEqual(fs.stat($dir + "/a.png").mode & 0o777, 0o600);
+    montage($c, [$dir + "/a.png"], $dir + "/a.png", 1, 40, 40);
+    testing.assertEqual(identify($c, $dir + "/a.png").width, 48);
+    testing.assertEqual(fs.stat($dir + "/a.png").mode & 0o777, 0o600);
+    fs.remove($dir + "/link.png");
+    # two frames make two numbered files
+    run($c, ["-size", "8x8", "xc:red", "xc:blue", "GIF:" + $dir + "/two.gif"]);
+    write($c, open($c, $dir + "/two.gif"), $dir + "/f.png");
+    testing.assertEqual(fs.list($dir), ["a.png", "f-0.png", "f-1.png", "two.gif"]);
+    fs.removeAll($dir);
+}
+
+func testCompareRefusesDifferentSizes() {
+    if (not $hasMagick) {
+        return;
+    }
+    def dir as string init scratch("a.png", "16x16", "red");
+    paint($dir, "b.png", "16x17", "red");
+    def got as string init "";
+    try {
+        compare(config(), $dir + "/a.png", $dir + "/b.png", "AE");
+    } catch (e) {
+        $got = $e.kind + " " + $e.message;
+    }
+    fs.removeAll($dir);
+    testing.assertTrue(strings.startsWith($got, "magick "));
+    testing.assertTrue(strings.contains($got, "16x16 and 16x17"));
 }

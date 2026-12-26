@@ -1,6 +1,3 @@
-<!-- SPDX-License-Identifier: LGPL-3.0-only -->
-<!-- SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev> -->
-
 # Working with images
 
 ## Opening
@@ -57,7 +54,8 @@ magick.write($c, magick.quality(magick.strip($img), 82), "card.jpg");
 
 ## Writing
 
-`write` takes the format from the output extension, `writeAs` names it.
+`write` takes the format from the output extension, `writeAs` names it. An
+existing file is replaced only when the command succeeds.
 `encode` returns the bytes instead, for an HTTP response or a database;
 it passes through a temporary file, removed afterwards.
 
@@ -77,8 +75,8 @@ if ($info.width * $info.height > 50000000) {
 }
 ```
 
-`compare` measures how different two images of the same size are, for
-visual regression tests: `AE` counts differing pixels, `RMSE` is a
+`compare` measures how different two images of the same size are (it throws for
+other sizes), for visual regression tests: `AE` counts differing pixels, `RMSE` is a
 root-mean-square error, `PSNR`, `SSIM`, `DSSIM`, `MAE`, `MSE` and `NCC` are
 there too. `normalized` is on a 0 to 1 scale where 0 means identical, except
 for `PSNR`, where 1 does. ImageMagick 7.1.2 reports `SSIM` and `NCC` as

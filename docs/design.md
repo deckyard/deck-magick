@@ -1,6 +1,3 @@
-<!-- SPDX-License-Identifier: LGPL-3.0-only -->
-<!-- SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev> -->
-
 # Design
 
 ## Scope
@@ -47,8 +44,8 @@ Not in scope:
 - **File names are checked.** A leading `-`, `@`, `|` or `~`, a coder or URL
   prefix, `%`, glob and frame characters (`*`, `?`, `[`, `]`, an opening
   brace), control characters and unknown extensions are refused.
-- **Text is literal.** `annotate` doubles `%` (so `%[exif:*]` prints as
-  written) and refuses text starting with `@`, which would read a file.
+- **Text is literal.** `annotate` escapes `%` (so `%[exif:*]` prints as
+  written), backslashes and `&`, and refuses text starting with `@`, which would read a file.
 - **Typed arguments.** Sizes and offsets are integers, colours and gravities
   are checked, blur sigmas stop at 100 and sharpen sigmas at 10 (sharpening
   costs the square of its sigma). A new operation validates every value the
@@ -66,9 +63,22 @@ Not in scope:
   temporary file instead of piped, so the deck's timeout covers them too;
   `encode` writes into a private temporary directory and reads the result
   back. Both are removed on every path, a kill included.
+- **Files are replaced when the command has succeeded.** `write`, `writeAs`
+  and `montage` write into a private directory beside the target and rename
+  the result over it, so a failed command leaves an existing file as it was.
+  The file keeps its permission bits, a symbolic link its target. The
+  directory of the target must be writable. A target that is no regular file
+  (`/dev/stdout`) is written directly.
+- **An unknown colour is an error.** ImageMagick draws it black and exits
+  with 0; the deck reads its "unrecognized color" warning and throws. `run`
+  throws too, but the files its command wrote stay: the deck does not know
+  their names.
 - **`compare` reads ImageMagick's exit codes**: 1 means "the images differ"
   and is a result; only a higher code is a failure. The metric is parsed from
   the error output.
+- **`compare` reads both sizes first.** ImageMagick answers for images of
+  different sizes with a number that means nothing; two `identify` runs are the
+  price of an error instead.
 - **Immutable configuration.** `Config` is built with `config` and the
   `with*` functions, each returning a changed copy.
 
@@ -76,7 +86,7 @@ Not in scope:
 
 Every failure is an `Error` with a message starting `magick: `. Its kind is
 `"magick"` for a refused argument or file name, a program that cannot start
-and a non-zero exit (with ImageMagick's first error line, warnings skipped;
+a colour ImageMagick does not know and a non-zero exit (with ImageMagick's first error line, warnings skipped;
 ImageMagick's own `-limit` refusals included). A command the deck kills at
 its timeout is kind `"timeout"`, the generic kind every library shares.
 
@@ -85,8 +95,8 @@ its timeout is kind `"timeout"`, the generic kind every library shares.
 | Setting | Default | Stops |
 |---|---|---|
 | `memory` | `256MiB` | pixel caches in memory (also `map`) |
-| `disk` | `1GiB` | pixel caches spilled to disk |
-| `area` | `128MP` | a decompression bomb: a tiny file declaring a huge image |
+| `disk` | `1GiB` | a decompression bomb: a tiny file declaring a huge image, whose pixels do not fit |
+| `area` | `128MP` | nothing by itself: an image with more pixels is kept on disk, not in memory |
 | `side` | `16KP` | one absurd dimension |
 | `timeoutMs` | 60000 | a command that runs on; the deck kills it |
 
@@ -122,6 +132,7 @@ trusted callers only.
 
 ## Dependencies on the interpreter
 
-- Floor `>=0.27.0`, the default binary only (`exec` through `os.spawn`,
-  `os.poll` and `os.kill`). The tests use the UTF-8 codec of
+- Floor `>=0.29.0`, for declared return types on the exported functions;
+  the default binary only (`exec` through `os.spawn`, `os.poll` and
+  `os.kill`). The tests use the UTF-8 codec of
   `encoding.encode`, new in 0.27.0.

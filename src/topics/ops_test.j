@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.27.0
+# pragma-jennifer-version: >=0.29.0
 
 # magick - white-box tests for the ops topic. Spliced into magick_test.j via
 # include.
@@ -109,6 +109,19 @@ func testTextIsLiteral() {
             "100%% sure %%[exif:*]"
         ]);
     testing.assertThrows("fileText", ERROR_KIND);
+    testing.assertEqual(literalText("C:\\new &lt; 5%"), "C:\\\\new &amp;lt; 5%%");
+    testing.assertEqual(literalText("two\nlines"), "two\nlines");
+}
+
+func fiveDigitColour() {
+    checkColor("#12345");
+}
+
+func testHexColoursHaveAKnownLength() {
+    for (def c in ["#123", "#1234", "#123456", "#12345678", "#112233445566"]) {
+        testing.assertEqual(checkColor($c), $c);
+    }
+    testing.assertThrows("fiveDigitColour", ERROR_KIND);
 }
 
 func testOverlayRunsTheOverlaysOwnOperations() {

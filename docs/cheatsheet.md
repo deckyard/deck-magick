@@ -1,6 +1,3 @@
-<!-- SPDX-License-Identifier: LGPL-3.0-only -->
-<!-- SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev> -->
-
 # magick cheatsheet
 
 Every export of `@deckyard/magick`. Guides are listed in
@@ -30,7 +27,7 @@ Every failure is `Error{kind: "magick"}`, except a command killed at its timeout
 | `formats as list of string` | the coders files may be read and written with |
 | `memory as string` | pixel memory limit, e.g. `256MiB` |
 | `disk as string` | pixel-cache disk limit, e.g. `1GiB` |
-| `area as string` | the largest image in pixels, e.g. `128MP` |
+| `area as string` | the largest image kept in memory, in pixels, e.g. `128MP` |
 | `side as string` | the widest or tallest image, e.g. `16KP` |
 | `timeoutMs as int` | how long one command may run |
 
@@ -84,7 +81,7 @@ Every failure is `Error{kind: "magick"}`, except a command killed at its timeout
 | `magick.open(c, path)` | `Image` | a file, format from the extension |
 | `magick.openAs(c, path, format)` | `Image` | a file in a named format |
 | `magick.fromBytes(c, data, format)` | `Image` | bytes in a named format |
-| `magick.write(c, img, path)` | `null` | run the operations, write; format from the extension |
+| `magick.write(c, img, path)` | `null` | run the operations, write; format from the extension; a failure leaves an existing file as it was |
 | `magick.writeAs(c, img, path, format)` | `null` | the same, in a named format |
 | `magick.encode(c, img, format)` | `bytes` | run the operations, return the bytes |
 
@@ -119,6 +116,6 @@ Every failure is `Error{kind: "magick"}`, except a command killed at its timeout
 |---|---|---|
 | `magick.identify(c, path)` | `Info` | facts about a file |
 | `magick.identifyBytes(c, data, format)` | `Info` | facts about bytes |
-| `magick.compare(c, a, b, metric)` | `Comparison` | difference of two images |
+| `magick.compare(c, a, b, metric)` | `Comparison` | difference of two images of one size |
 | `magick.montage(c, inputs, path, columns, tileWidth, tileHeight)` | `null` | a contact sheet |
 | `magick.run(c, args)` | `string` | `magick` with your own, unchecked arguments |

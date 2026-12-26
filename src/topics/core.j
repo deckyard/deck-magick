@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.27.0
+# pragma-jennifer-version: >=0.29.0
 
 # magick - the configuration, the checks every file name and argument passes,
 # the resource limits, and running the `magick` program. Spliced into
@@ -18,7 +18,8 @@ export def const ERROR_KIND as string init "magick";
  *   with, e.g. `PNG`, `JPEG`; see `defaultFormats`
  * @field memory {string} memory ImageMagick may use for pixels, e.g. `256MiB`
  * @field disk {string} disk it may use for pixel caches, e.g. `1GiB`
- * @field area {string} the largest image, in pixels, e.g. `128MP`
+ * @field area {string} the largest image kept in memory, in pixels, e.g.
+ *   `128MP`; a larger one goes to `disk`
  * @field side {string} the widest or tallest image, e.g. `16KP`
  * @field timeoutMs {int} how long one command may run before it is killed
  */
@@ -60,7 +61,7 @@ func failTimeout(message as string) {
  *
  * @return {list of string} the coder names
  */
-export func defaultFormats() {
+export func defaultFormats() as list of string {
     return [
         "PNG",
         "JPEG",
@@ -83,12 +84,12 @@ export func defaultFormats() {
 
 /**
  * The default configuration: `magick` from the `PATH`, the default formats,
- * 256 MiB of memory, 1 GiB of disk, images up to 128 megapixels and 16,000
- * pixels a side, one minute per command.
+ * 256 MiB of memory, 1 GiB of disk and 16,000 pixels a side, one minute per
+ * command.
  *
  * @return {Config} the configuration
  */
-export func config() {
+export func config() as Config {
     return Config{
         binary: "magick",
         formats: defaultFormats(),
@@ -108,7 +109,7 @@ export func config() {
  * @return {Config} the changed copy
  * @throws {Error} kind `"magick"` when the name is empty or starts with `-`
  */
-export func withBinary(c as Config, binary as string) {
+export func withBinary(c as Config, binary as string) as Config {
     if (strings.trim($binary) == "" or strings.startsWith($binary, "-")) {
         fail("the binary is a program name or path, got \"" + $binary + "\"");
     }
@@ -124,7 +125,7 @@ export func withBinary(c as Config, binary as string) {
  * @return {Config} the changed copy
  * @throws {Error} kind `"magick"` when a name is not a coder name
  */
-export func withFormats(c as Config, formats as list of string) {
+export func withFormats(c as Config, formats as list of string) as Config {
     def out as list of string init [];
     for (def f in $formats) {
         $out[] = coderName($f);
@@ -141,7 +142,7 @@ export func withFormats(c as Config, formats as list of string) {
  * @return {Config} the changed copy
  * @throws {Error} kind `"magick"` when it is not a coder name
  */
-export func allowFormat(c as Config, format as string) {
+export func allowFormat(c as Config, format as string) as Config {
     def name as string init coderName($format);
     if (lists.contains($c.formats, $name)) {
         return $c;
@@ -158,7 +159,7 @@ export func allowFormat(c as Config, format as string) {
  * @param c {Config} the configuration
  * @param memory {string} pixel memory, e.g. `512MiB`
  * @param disk {string} pixel-cache disk, e.g. `2GiB`
- * @param area {string} the most pixels in one image, e.g. `64MP`
+ * @param area {string} the most pixels in one image kept in memory, e.g. `64MP`
  * @param side {string} the widest or tallest image, e.g. `8KP`
  * @return {Config} the changed copy
  * @throws {Error} kind `"magick"` when a value is not an ImageMagick size
@@ -168,7 +169,7 @@ export func withLimits(
     memory as string,
     disk as string,
     area as string,
-    side as string) {
+    side as string) as Config {
     for (def v in [$memory, $disk, $area, $side]) {
         if (not regex.matches(
             "^[0-9]+(\\.[0-9]+)?(B|KiB|MiB|GiB|TiB|KB|MB|GB|TB|KP|MP|GP|P)?$",
@@ -191,7 +192,7 @@ export func withLimits(
  * @return {Config} the changed copy
  * @throws {Error} kind `"magick"` below one second
  */
-export func withTimeout(c as Config, ms as int) {
+export func withTimeout(c as Config, ms as int) as Config {
     if ($ms < 1000) {
         fail("the timeout is at least 1000 ms");
     }
@@ -439,11 +440,18 @@ func start(c as Config, argv as list of string) {
  * @param r {os.Result} the result
  * @param what {string} the operation, for the error message
  * @return {os.Result} the result, when the exit code is 0
- * @throws {Error} kind `"magick"` with ImageMagick's first error line otherwise
+ * @throws {Error} kind `"magick"` with ImageMagick's first error line
+ *   otherwise, and for a colour it does not know, which it draws black with
+ *   only a warning
  */
 func checked(r as os.Result, what as string) {
     if ($r.exitCode != 0) {
         fail($what + ": " + firstError($r.stderr));
+    }
+    for (def line in strings.split($r.stderr, "\n")) {
+        if (strings.contains($line, "unrecognized color")) {
+            fail($what + ": " + strings.trim($line));
+        }
     }
     return $r;
 }
