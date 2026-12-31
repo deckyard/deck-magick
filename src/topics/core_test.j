@@ -199,13 +199,20 @@ func fake(dir as string, body as string) {
 }
 
 /**
- * Whether the program of `fake` still runs.
+ * Whether a program of `fake` still runs a second later: a killed process
+ * takes a moment to go.
  *
- * @param dir {string} its directory
+ * @param file {string} the file that holds its id
  * @return {bool} whether it does
  */
-func stillRuns(dir as string) {
-    return alive($dir + "/pid");
+func stillRuns(file as string) {
+    for (def i in 0..100) {
+        if (not alive($file)) {
+            return false;
+        }
+        time.sleep(time.fromMilliseconds(10));
+    }
+    return true;
 }
 
 /**
@@ -216,6 +223,14 @@ func stillRuns(dir as string) {
  */
 func alive(file as string) {
     def pid as string init strings.trim(fs.readString($file));
+    if (fs.isDir("/proc/self")) {
+        # Linux; the CI image has no `ps`
+        try {
+            return not strings.contains(fs.readString("/proc/" + $pid + "/status"), "State:\tZ");
+        } catch (e) {
+            return false;
+        }
+    }
     def r as os.Result init os.run(["ps", "-o", "stat=", "-p", $pid]);
     return $r.exitCode == 0 and not strings.startsWith(strings.trim($r.stdout), "Z");
 }
@@ -231,7 +246,7 @@ func testATimeoutStopsAProgramThatIgnoresSigterm() {
     def started as time.Time init time.now();
     testing.assertThrowsArgs("identify", [$c, "a.png"], "timeout");
     testing.assertTrue(time.milliseconds(time.sub(time.now(), $started)) < 6000);
-    testing.assertFalse(stillRuns($dir));
+    testing.assertFalse(stillRuns($dir + "/pid"));
 }
 
 func testCancellingATaskStopsItsProgram() {
@@ -254,7 +269,7 @@ func testCancellingATaskStopsItsProgram() {
             $kind = $e.kind;
         }
         testing.assertEqual($kind, "cancelled");
-        testing.assertFalse(stillRuns($dir));
+        testing.assertFalse(stillRuns($dir + "/pid"));
     }
 }
 
@@ -269,8 +284,8 @@ func testStoppingReachesTheProgramsItStarted() {
             withBinary(config(), fake($dir, $delegate + "'" + $dir + "/child'\n" + $body)),
             1000);
         testing.assertThrowsArgs("identify", [$c, "a.png"], "timeout");
-        testing.assertFalse(stillRuns($dir));
-        testing.assertFalse(alive($dir + "/child"));
+        testing.assertFalse(stillRuns($dir + "/pid"));
+        testing.assertFalse(stillRuns($dir + "/child"));
     }
 }
 
