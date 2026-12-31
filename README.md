@@ -40,7 +40,7 @@ io.printf("%dx%d %s\n", $info.width, $info.height, $info.format);
 
 ## Requirements
 
-Jennifer 0.29.0 or newer and the default `jennifer` binary (the deck needs
+Jennifer 0.31.0 or newer and the default `jennifer` binary (the deck needs
 the `exec` capability); ImageMagick 7 (`magick`) on the host.
 
 ## Development

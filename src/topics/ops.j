@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.29.0
+# pragma-jennifer-version: >=0.31.0
 
 # magick - the image builder: open a file or bytes, chain operations, write
 # the result. Every chain runs as one `magick` command. Spliced into magick.j
@@ -676,7 +676,9 @@ func dropStage(s as Stage) {
  * @param args {list of string} the arguments, holding `img.input` once
  * @param what {string} the operation, for error messages
  * @return {os.Result} the result
- * @throws {Error} kind `"magick"` when ImageMagick fails or runs too long
+ * @throws {Error} kind `"magick"` when ImageMagick fails; kind `"timeout"` when
+ *   it runs too long; the kind `fs` gives when the temporary file cannot be made
+ *   or written
  */
 func runOn(c as Config, img as Image, tool as string, args as list of string, what as string) {
     if (not $img.fromBytes) {
@@ -731,7 +733,8 @@ func swapInput(args as list of string, input as string, path as string) {
  * @return {bytes} the encoded image
  * @throws {Error} kind `"magick"` for a refused format, when ImageMagick
  *   fails, or when the image has several frames and the format holds one
- *   (`firstFrame` keeps one)
+ *   (`firstFrame` keeps one); the kind `fs` gives when a temporary file cannot
+ *   be made, written or read (`"limit"` for a result over 256 MiB)
  */
 export func encode(c as Config, img as Image, format as string) as bytes {
     def coder as string init checkedCoder($c, coderName($format));

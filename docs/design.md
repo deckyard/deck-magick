@@ -85,10 +85,26 @@ Not in scope:
 ## Errors
 
 Every failure is an `Error` with a message starting `magick: `. Its kind is
-`"magick"` for a refused argument or file name, a program that cannot start
-a colour ImageMagick does not know and a non-zero exit (with ImageMagick's first error line, warnings skipped;
-ImageMagick's own `-limit` refusals included). A command the deck kills at
-its timeout is kind `"timeout"`, the generic kind every library shares.
+`"magick"` for a refused argument or file name, a program that cannot start,
+a colour ImageMagick does not know, output that is not UTF-8, a size, depth or
+frame count from `identify` that is no integer, and a non-zero exit (with
+ImageMagick's first error line, warnings skipped; ImageMagick's own `-limit`
+refusals included). Error output that is not UTF-8 is read as Latin-1.
+
+Three errors keep a kind of their own:
+
+- `"timeout"`: a command the deck kills at its timeout;
+- `"cancelled"`: the task was cancelled while a command ran;
+- the kind `fs` gives, when the temporary file for input or output bytes cannot
+  be made, written or read: the disk is at fault, not the image. A result over
+  256 MiB is `"limit"`.
+
+A command is stopped the same way at its timeout, on cancellation and on any
+other error while it runs: SIGTERM, so ImageMagick removes its own temporary
+files, and SIGKILL when it is still there a second later. Both go to its
+process group, so a delegate it started (Ghostscript™ for PDF and PostScript)
+stops with it. Ctrl-C in a terminal does not reach that group: a program that
+wants it to stops the work itself (`os.catchSignal`, `task.cancel`).
 
 ## Security and limits
 
@@ -120,8 +136,6 @@ trusted callers only.
 
 ## Known limitations and open questions
 
-- The timeout kills `magick`, not delegates it started (Ghostscript™ for PDF
-  and PostScript); `-limit time` and a strict `policy.xml` are the backstop.
 - Decoders still parse hostile bytes: pinning stops format confusion, not a
   bug in a codec library. Keep ImageMagick updated and run image work with
   least privilege.
@@ -132,7 +146,5 @@ trusted callers only.
 
 ## Dependencies on the interpreter
 
-- Floor `>=0.29.0`, for declared return types on the exported functions;
-  the default binary only (`exec` through `os.spawn`, `os.poll` and
-  `os.kill`). The tests use the UTF-8 codec of
-  `encoding.encode`, new in 0.27.0.
+- Floor `>=0.31.0`, for `os.SpawnOptions.group`; the default binary only
+  (`exec` through `os.spawn`, `os.poll` and `os.signal`).

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.29.0
+# pragma-jennifer-version: >=0.31.0
 
 # magick - the configuration, the checks every file name and argument passes,
 # the resource limits, and running the `magick` program. Spliced into
@@ -385,27 +385,44 @@ func commandLine(c as Config, tool as string, args as list of string) {
     return lists.concat(lists.concat($argv, limitArgs($c)), $args);
 }
 
+/** How long a command may take to stop when asked to, in milliseconds. */
+def const STOP_GRACE as int init 1000;
+
 /**
- * Run ImageMagick and wait for it, killing it after `timeoutMs`. The poll
- * interval grows from 1 ms to 32 ms: short commands return quickly, long
- * ones wake the interpreter rarely.
+ * Run ImageMagick and wait for it, stopping it after `timeoutMs`. However the
+ * wait ends, the program is gone and its handle released: a cancelled task
+ * leaves nothing running.
  *
  * @param c {Config} the configuration
  * @param argv {list of string} the command line
  * @param what {string} the operation, for error messages
  * @return {os.Result} the exit code and output
- * @throws {Error} kind `"magick"` when the program cannot start; kind
- *   `"timeout"` when it runs past `timeoutMs` and is killed
+ * @throws {Error} kind `"magick"` when the program cannot start or its output
+ *   is not UTF-8; kind `"timeout"` when it runs past `timeoutMs` and is killed;
+ *   kind `"cancelled"` when the task is cancelled
  */
 func execute(c as Config, argv as list of string, what as string) {
     def p as os.Process init start($c, $argv);
+    awaitExit($c, $p, $what);
+    return resultOf($p, $what);
+}
+
+/**
+ * Wait until a command has exited. The poll interval grows from 1 ms to 32
+ * ms: short commands return quickly, long ones wake the interpreter rarely.
+ *
+ * @param c {Config} the configuration
+ * @param p {os.Process} the running command; stopped and released on an error
+ * @param what {string} the operation, for the error message
+ * @throws {Error} kind `"timeout"` past `timeoutMs`; kind `"cancelled"` when
+ *   the task is cancelled
+ */
+func awaitExit(c as Config, p as os.Process, what as string) {
+    errdefer stop($p);
     def started as time.Time init time.now();
     def pause as int init 1;
     while (not os.poll($p)) {
         if (time.milliseconds(time.sub(time.now(), $started)) > $c.timeoutMs) {
-            os.kill($p);
-            os.wait($p);
-            os.release($p);
             failTimeout($what + ": killed after " + convert.toString($c.timeoutMs) + " ms");
         }
         time.sleep(time.fromMilliseconds($pause));
@@ -413,13 +430,97 @@ func execute(c as Config, argv as list of string, what as string) {
             $pause = $pause * 2;
         }
     }
-    def r as os.Result init os.wait($p);
-    os.release($p);
-    return $r;
 }
 
 /**
- * Start ImageMagick.
+ * Stop a command and the programs it started: ask them to end, so
+ * ImageMagick removes its own temporary files, and kill what is left when it
+ * has ended or after `STOP_GRACE`. The error that led here is the one to
+ * report, so a failing wait is passed over.
+ *
+ * @param p {os.Process} the command
+ */
+func stop(p as os.Process) {
+    defer os.release($p);
+    os.signal($p, "term");
+    awaitStop($p);
+    # The group outlives its leader while a delegate still runs.
+    os.signal($p, "kill");
+    try {
+        os.waitBytes($p);
+    } catch (e) {
+        return;
+    }
+}
+
+/**
+ * Wait up to `STOP_GRACE` for a command to end. A cancelled task cannot
+ * sleep, so it polls without a pause.
+ *
+ * @param p {os.Process} the command
+ */
+func awaitStop(p as os.Process) {
+    def asked as time.Time init time.now();
+    while (not os.poll($p) and
+        time.milliseconds(time.sub(time.now(), $asked)) < STOP_GRACE) {
+        try {
+            time.sleep(time.fromMilliseconds(5));
+        } catch (e) {
+            continue;
+        }
+    }
+}
+
+/**
+ * The result of a command that has exited; its handle is released.
+ *
+ * ImageMagick repeats file names and text from the file in its messages, in
+ * whatever encoding they have, so error output that is not UTF-8 is read as
+ * Latin-1.
+ *
+ * @param p {os.Process} the command
+ * @param what {string} the operation, for the error message
+ * @return {os.Result} the exit code and output
+ * @throws {Error} kind `"magick"` when the output of a successful command is
+ *   not UTF-8
+ */
+func resultOf(p as os.Process, what as string) {
+    defer os.release($p);
+    try {
+        return os.wait($p);
+    } catch (e) {
+        if ($e.kind != "os") {
+            throw $e;
+        }
+    }
+    def raw as os.BytesResult init os.waitBytes($p);
+    if ($raw.exitCode == 0) {
+        fail($what + ": the output is not UTF-8: " + firstError(lenientText($raw.stderr)));
+    }
+    return os.Result{
+        exitCode: $raw.exitCode,
+        stdout: lenientText($raw.stdout),
+        stderr: lenientText($raw.stderr)
+    };
+}
+
+/**
+ * Output as text: UTF-8, else Latin-1, which takes any byte.
+ *
+ * @param data {bytes} the output
+ * @return {string} the text
+ */
+func lenientText(data as bytes) {
+    try {
+        return encoding.decode("utf-8", $data);
+    } catch (e) {
+        return encoding.decode("iso-8859-1", $data);
+    }
+}
+
+/**
+ * Start ImageMagick in a process group of its own, so that `stop` reaches
+ * the programs it starts, such as Ghostscript.
  *
  * @param c {Config} the configuration
  * @param argv {list of string} the command line
@@ -428,7 +529,7 @@ func execute(c as Config, argv as list of string, what as string) {
  */
 func start(c as Config, argv as list of string) {
     try {
-        return os.spawn($argv);
+        return os.spawn($argv, os.SpawnOptions{group: true});
     } catch (e) {
         fail("cannot run " + $c.binary + " (is ImageMagick 7 installed?): " + $e.message);
     }

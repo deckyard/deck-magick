@@ -30,7 +30,8 @@ nothing runs until `write`, `writeAs` or `encode`.
 ## Errors
 
 Every failure is `Error{kind: "magick"}`, except a command the deck kills at
-its timeout, which is kind `"timeout"`:
+its timeout, which is kind `"timeout"`, and a temporary file that cannot be
+made, written or read, which keeps the kind `fs` gives it:
 
 - a refused file name or format, a bad size, colour or gravity, before
   anything runs;
@@ -43,7 +44,7 @@ its timeout, which is kind `"timeout"`:
 
 ## Requirements
 
-Jennifer 0.29.0 or newer, default `jennifer` binary: the deck needs the
+Jennifer 0.31.0 or newer, default `jennifer` binary: the deck needs the
 `exec` capability, which `jennifer-tiny` lacks. ImageMagick 7 (the `magick`
 program; ImageMagick 6's `convert` is not supported) on the `PATH`, or named
 with `withBinary`. Formats beyond the built-in ones need ImageMagick's

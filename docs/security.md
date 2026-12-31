@@ -50,6 +50,7 @@ is built so that an image or a file name from a user cannot do any of that.
 
   Images opened from bytes go through a temporary file, so the deck's
   timeout covers them too.
+  Stopping a command also stops the delegates it started, such as Ghostscript™.
 
   Change them with `withLimits` and `withTimeout`:
 
@@ -62,9 +63,6 @@ is built so that an image or a file name from a user cannot do any of that.
 
 ## What it does not do
 
-- **The timeout kills `magick`, not its children.** A delegate such as
-  Ghostscript™, which PDF and PostScript need, outlives it; ImageMagick's own
-  `-limit time` and the delegate policy below are what stop it.
 - **`run` is unchecked.** It passes your arguments as they are, after the
   limits. Never build them from user input.
 - **Decoders still parse hostile bytes.** Pinning stops format confusion, not

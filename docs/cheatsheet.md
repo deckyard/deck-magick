@@ -8,7 +8,8 @@ import "@deckyard/magick/" as magick;
 ```
 
 Every failure is `Error{kind: "magick"}`, except a command killed at its timeout
-(kind `"timeout"`). A `c` argument is a `Config`, an
+(kind `"timeout"`) and a temporary file that cannot be made, written or read
+(the kind `fs` gives it). A `c` argument is a `Config`, an
 `img` an `Image`.
 
 ## Constants

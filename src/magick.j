@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.29.0
+# pragma-jennifer-version: >=0.31.0
 # pragma-jennifer-capability: exec
 
 /**
@@ -18,7 +18,8 @@
  * PostScript and the script formats. Every command carries memory, disk,
  * size and time limits, and is killed when it runs too long. Every failure
  * is `Error{kind: "magick"}`, except a command killed at its timeout, which
- * is kind `"timeout"`.
+ * is kind `"timeout"`, and a temporary file that cannot be made, written or
+ * read, which keeps the kind `fs` gives it.
  *
  * | topic | covers |
  * | --- | --- |
@@ -35,6 +36,7 @@
  *   magick.write($c, $img, "thumb.webp");
  */
 use convert;
+use encoding;
 use fs;
 use lists;
 use maps;

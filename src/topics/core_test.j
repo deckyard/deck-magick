@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.29.0
+# pragma-jennifer-version: >=0.31.0
 
 # magick - white-box tests for the core topic, and the helpers the live
 # tests share. Spliced into magick_test.j via include.
@@ -182,4 +182,117 @@ func testAMissingBinaryIsADeckError() {
         testing.assertEqual($e.kind, ERROR_KIND);
         testing.assertTrue(strings.contains($e.message, "is ImageMagick 7 installed"));
     }
+}
+
+/**
+ * A script that stands in for `magick` and writes its process id to `pid`.
+ *
+ * @param dir {string} the directory to write it to
+ * @param body {string} the shell commands
+ * @return {string} the program
+ */
+func fake(dir as string, body as string) {
+    def path as string init $dir + "/magick";
+    fs.writeString($path, "#!/bin/sh\necho $$ > '" + $dir + "/pid'\n" + $body + "\n");
+    fs.chmod($path, 0o700);
+    return $path;
+}
+
+/**
+ * Whether the program of `fake` still runs.
+ *
+ * @param dir {string} its directory
+ * @return {bool} whether it does
+ */
+func stillRuns(dir as string) {
+    return alive($dir + "/pid");
+}
+
+/**
+ * Whether a process runs; one that has ended but is not reaped yet does not.
+ *
+ * @param file {string} the file that holds its id
+ * @return {bool} whether it does
+ */
+func alive(file as string) {
+    def pid as string init strings.trim(fs.readString($file));
+    def r as os.Result init os.run(["ps", "-o", "stat=", "-p", $pid]);
+    return $r.exitCode == 0 and not strings.startsWith(strings.trim($r.stdout), "Z");
+}
+
+# A program that ignores SIGTERM: a loop, so that no `sleep` outlives it long.
+def const STUBBORN as string init "trap '' TERM\ni=0\n" +
+    "while [ $i -lt 100 ]; do sleep 0.1; i=$((i+1)); done";
+
+func testATimeoutStopsAProgramThatIgnoresSigterm() {
+    def dir as string init fs.makeTempDir();
+    defer fs.removeAll($dir);
+    def c as Config init withTimeout(withBinary(config(), fake($dir, STUBBORN)), 1000);
+    def started as time.Time init time.now();
+    testing.assertThrowsArgs("identify", [$c, "a.png"], "timeout");
+    testing.assertTrue(time.milliseconds(time.sub(time.now(), $started)) < 6000);
+    testing.assertFalse(stillRuns($dir));
+}
+
+func testCancellingATaskStopsItsProgram() {
+    for (def body in ["exec sleep 10", STUBBORN]) {
+        def dir as string init fs.makeTempDir();
+        defer fs.removeAll($dir);
+        def c as Config init withBinary(config(), fake($dir, $body));
+        def running as task of Info init spawn {
+            return identify($c, "a.png");
+        };
+        while (not fs.exists($dir + "/pid")) {
+            time.sleep(time.fromMilliseconds(10));
+        }
+        time.sleep(time.fromMilliseconds(100));
+        task.cancel($running);
+        def kind as string init "";
+        try {
+            task.wait($running);
+        } catch (e) {
+            $kind = $e.kind;
+        }
+        testing.assertEqual($kind, "cancelled");
+        testing.assertFalse(stillRuns($dir));
+    }
+}
+
+func testStoppingReachesTheProgramsItStarted() {
+    # a delegate in the background that ignores SIGTERM, below a magick that
+    # hangs and one that ends when asked to
+    def delegate as string init "(trap '' TERM; exec sleep 20) &\necho $! > ";
+    for (def body in [STUBBORN, "exec sleep 20"]) {
+        def dir as string init fs.makeTempDir();
+        defer fs.removeAll($dir);
+        def c as Config init withTimeout(
+            withBinary(config(), fake($dir, $delegate + "'" + $dir + "/child'\n" + $body)),
+            1000);
+        testing.assertThrowsArgs("identify", [$c, "a.png"], "timeout");
+        testing.assertFalse(stillRuns($dir));
+        testing.assertFalse(alive($dir + "/child"));
+    }
+}
+
+func testOutputThatIsNotUtf8() {
+    def dir as string init fs.makeTempDir();
+    defer fs.removeAll($dir);
+    def c as Config init withBinary(
+        config(),
+        fake($dir, "printf 'magick: caf\\351 @ error/x\\n' >&2; exit 1"));
+    try {
+        identify($c, "a.png");
+        missed("a failed command");
+    } catch (e) {
+        testing.assertEqual($e.kind, ERROR_KIND);
+        testing.assertTrue(strings.endsWith($e.message, "magick: café @ error/x"));
+    }
+    $c = withBinary(config(), fake($dir, "printf 'caf\\351'"));
+    testing.assertThrowsArgs("identify", [$c, "a.png"], ERROR_KIND);
+}
+
+func testIdentifyFieldsMustBeIntegers() {
+    testing.assertEqual(toInt("width", " 12 "), 12);
+    testing.assertThrowsArgs("toInt", ["width", "12.5"], ERROR_KIND);
+    testing.assertThrowsArgs("toInt", ["width", ""], ERROR_KIND);
 }

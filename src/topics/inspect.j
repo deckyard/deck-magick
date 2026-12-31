@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.29.0
+# pragma-jennifer-version: >=0.31.0
 
 # magick - reading facts about images (identify), comparing them, contact
 # sheets (montage), the version, and the raw escape hatch. Spliced into
@@ -70,7 +70,8 @@ export func identify(c as Config, path as string) as Info {
  * @param data {bytes} the encoded image
  * @param format {string} its coder; it is never guessed
  * @return {Info} the facts
- * @throws {Error} kind `"magick"` as `identify`
+ * @throws {Error} kind `"magick"` as `identify`; the kind `fs` gives when the
+ *   temporary file for the bytes cannot be made or written
  */
 export func identifyBytes(c as Config, data as bytes, format as string) as Info {
     def img as Image init fromBytes($c, $data, $format);
@@ -92,28 +93,31 @@ func infoFrom(out as string) {
     }
     return Info{
         format: $f[0],
-        width: toInt($f[1]),
-        height: toInt($f[2]),
+        width: toInt("width", $f[1]),
+        height: toInt("height", $f[2]),
         colorspace: $f[3],
-        depth: toInt($f[4]),
-        frames: toInt($f[7]),
+        depth: toInt("depth", $f[4]),
+        frames: toInt("frame count", $f[7]),
         orientation: $f[5],
         opaque: $f[6] == "True"
     };
 }
 
 /**
- * Read an integer ImageMagick printed.
+ * Read an integer `identify` printed.
  *
+ * @param name {string} what it is, for the error message
  * @param s {string} the text
- * @return {int} the integer; 0 when it is none
+ * @return {int} the integer
+ * @throws {Error} kind `"magick"` when it is none
  */
-func toInt(s as string) {
+func toInt(name as string, s as string) {
     try {
         return convert.toInt(strings.trim($s));
     } catch (e) {
-        return 0;
+        fail("identify gave a " + $name + " that is no integer: " + $s);
     }
+    return 0;
 }
 
 /**
